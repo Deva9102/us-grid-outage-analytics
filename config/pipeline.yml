@@ -160,6 +160,11 @@ mart_export:                    # scripts/export_marts.py: the dbt marts for Pow
     fct_data_quality_index: region_year_key
   release_tables:
     fct_outage_events: event_id
+  forecast:                       # D76: the restoration forecast (D71-D74), exported with the marts
+    results_file: docs/forecast_results.json   # written by make forecast-evaluate
+    release_table: fct_restoration_predictions # gold_restoration_predictions with event keys and actuals
+    importance_table: fct_forecast_importance  # permutation importance, gradient boosting, test year
+    coverage_table: fct_forecast_coverage_by_family  # p50 MAE and p90 coverage per storm family and model
 
 quality:                        # sql/databricks/90_quality_checks.sql (D48)
   row_count_tolerance: 0              # expected counts are a contract: they must match exactly (D50)

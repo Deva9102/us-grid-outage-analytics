@@ -33,7 +33,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 def notes(manifest: dict, tag: str) -> str:
     lines = [
-        f"Large dbt mart exports for the Power BI dashboard ({tag}). The small tables are committed",
+        f"Large exports for the Power BI dashboard ({tag}): the dbt event mart and the restoration",
+        "forecast predictions (2024 validation and 2025 test events). The small tables are committed",
         "as CSV in `data/gold_exports/summary/`; `powerbi/data_model.md` explains how to load both.",
         "",
         "| File | Rows | Size | SHA-256 |",
@@ -44,7 +45,8 @@ def notes(manifest: dict, tag: str) -> str:
                      f"| `{item['sha256']}` |")
     lines += [
         "",
-        "Times are UTC. An event counts in the year it starts. Check a download with",
+        "Times are UTC. An event counts in the year it starts. Forecast hours are the p50 and p90 restoration",
+        "time predicted two hours after the event starts (D71-D76). Check a download with",
         "`shasum -a 256 <file>` against the table above or `data/gold_exports/summary/manifest.json`.",
         "",
         "Sources: DOE EAGLE-I (ORNL, CC BY 4.0), NOAA Storm Events Database, EIA Form 861, US Census.",

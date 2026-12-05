@@ -9,7 +9,7 @@ DUCKDB_ARG := $(if $(DUCKDB_FILE),--duckdb-file $(DUCKDB_FILE),)
 .PHONY: help setup download profile test test-slow lint ci fixture pipeline quality export export-gold release-draft all clean \
         cli job-render job-validate job-deploy job-run migrate \
         dbt-build dbt-test-local dbt-docs analysis charts check-findings data-dictionary \
-        forecast-features forecast-baseline forecast-train forecast-evaluate
+        forecast-features forecast-baseline forecast-train forecast-evaluate export-forecast
 
 help:
 	@echo "make setup      install the uv environment and validate config/pipeline.yml"
@@ -23,6 +23,7 @@ help:
 	@echo "make pipeline   convert, upload, run all SQL on Databricks with quality gates, verify"
 	@echo "make quality    run every quality check (ENGINE=databricks|duckdb, DUCKDB_FILE=path)"
 	@echo "make export     write the dbt marts for Power BI: summary CSVs (committed) and Parquet for the release"
+	@echo "make export-forecast  refresh only the forecast exports and their manifest entries (ENGINE=duckdb uses the full build)"
 	@echo "make release-draft  upload the Parquet exports to a draft GitHub Release (or print the manual steps)"
 	@echo "make export-gold  write the Gold tables to data/gold_exports/ as CSV (not committed)"
 	@echo "make cli        install the pinned Databricks CLI into .tools/ (no global install)"
@@ -87,6 +88,9 @@ quality:
 # Power BI handoff (D70): the dbt marts, small tables as committed CSV, large ones as Parquet.
 export:
 	$(PY) scripts/export_marts.py --engine $(ENGINE) $(DUCKDB_ARG)
+
+export-forecast:
+	$(PY) scripts/export_marts.py --forecast-only --engine $(ENGINE) --forecast-duckdb-file $(FC_DUCKDB)
 
 release-draft:
 	$(PY) scripts/publish_release.py $(if $(TAG),--tag $(TAG),)
