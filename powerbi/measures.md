@@ -176,6 +176,88 @@ Format: 0.00"x". It is defined per utility, state and year row (one EIA-861 repo
 shows blank. Unranked rows (D39 flag, other standard) still get a ratio, but their rank is blank.
 Check: `saidi_vs_median` in `q5_eversource_national_grid.csv`.
 
+## Restoration forecast
+
+These read `fct_restoration_predictions` (D76), which has one row per event and model. Each
+measure returns blank unless exactly one `model` and one `eval_split` are in the filter context,
+so models and years are never averaged together. Page 7 sets both with slicers (default `hgb`,
+`test`). Checks are against `docs/forecast_results.md` and `fct_forecast_coverage_by_family.csv`.
+
+### Forecast Events
+Eligible events scored by the selected model.
+
+```dax
+Forecast Events =
+IF (
+    HASONEVALUE ( fct_restoration_predictions[model] )
+        && HASONEVALUE ( fct_restoration_predictions[eval_split] ),
+    COUNTROWS ( fct_restoration_predictions )
+)
+```
+Check: `hgb`, `test`: 57,235. By `dim_storm_type[storm_group]`: `events` in the coverage CSV.
+
+### P50 MAE Hours
+Mean absolute error of the p50 forecast, in hours: how far off the point estimate typically is.
+
+```dax
+P50 MAE Hours =
+IF ( NOT ISBLANK ( [Forecast Events] ),
+    AVERAGE ( fct_restoration_predictions[abs_error_hours] ) )
+```
+Format: 0.00. Check: `hgb`, `test`: 3.71; `baseline`: 4.22; by storm group, `mae_p50_hours`.
+
+### P90 Coverage
+Share of events restored within the p90 forecast. A calibrated p90 sits near 90%.
+
+```dax
+P90 Coverage =
+IF ( NOT ISBLANK ( [Forecast Events] ),
+    DIVIDE (
+        CALCULATE ( COUNTROWS ( fct_restoration_predictions ),
+            KEEPFILTERS ( fct_restoration_predictions[within_p90] = TRUE () ) ),
+        [Forecast Events] ) )
+```
+Format: 0.0%. Check: `hgb`, `test`: 89.8%; `baseline`: 90.8%; by storm group, `coverage_p90`.
+
+### P50 MAE vs Baseline
+How much the selected model cuts the p50 error compared with the storm family x region baseline
+(D73). Negative is better.
+
+```dax
+P50 MAE vs Baseline =
+VAR Baseline =
+    CALCULATE ( [P50 MAE Hours], fct_restoration_predictions[model] = "baseline" )
+RETURN
+    DIVIDE ( [P50 MAE Hours] - Baseline, Baseline )
+```
+Format: 0.0%. Check: `hgb`, `test`: (3.712 - 4.215) / 4.215 = -11.9%.
+
+### Predicted vs actual
+
+```dax
+Median Predicted P50 Hours =
+IF ( NOT ISBLANK ( [Forecast Events] ),
+    MEDIAN ( fct_restoration_predictions[p50_hours] ) )
+
+Median Predicted P90 Hours =
+IF ( NOT ISBLANK ( [Forecast Events] ),
+    MEDIAN ( fct_restoration_predictions[p90_hours] ) )
+
+Median Actual Hours =
+IF ( NOT ISBLANK ( [Forecast Events] ),
+    MEDIAN ( fct_restoration_predictions[actual_hours] ) )
+
+Mean Forecast Bias Hours =
+IF ( NOT ISBLANK ( [Forecast Events] ),
+    AVERAGE ( fct_restoration_predictions[p50_hours] )
+        - AVERAGE ( fct_restoration_predictions[actual_hours] ) )
+```
+Format: 0.0. The p50 is a median forecast, so it compares with [Median Actual Hours]; the mean
+bias is negative by design, because a few very long outages pull the actual mean up. Check on
+`test`: [Median Actual Hours] 4.0; [Median Predicted P50 Hours] 3.89 for `hgb`, 3.75 for
+`baseline`; [Mean Forecast Bias Hours] -2.1 for `hgb`. For the scatter, use the columns
+`p50_hours` and `actual_hours` directly, not these measures.
+
 ## Helper measures
 
 ```dax

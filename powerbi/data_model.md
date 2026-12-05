@@ -24,6 +24,9 @@ check the load. The measures are in [measures.md](measures.md), the pages in
 | `fct_county_coverage` | `data/gold_exports/summary/fct_county_coverage.csv` | Readings per county and year |
 | `fct_published_coverage` | `data/gold_exports/summary/fct_published_coverage.csv` | EAGLE-I published coverage, 2018-2022 |
 | `fct_data_quality_index` | `data/gold_exports/summary/fct_data_quality_index.csv` | EAGLE-I DQI per FEMA region, 2018-2022 |
+| `fct_restoration_predictions` | `data/gold_exports/release/fct_restoration_predictions.parquet` | Restoration forecast: one row per eligible event and model, 2024 validation and 2025 test, with the actual hours (D76; a GitHub Release file) |
+| `fct_forecast_importance` | `data/gold_exports/summary/fct_forecast_importance.csv` | Permutation importance of the gradient boosting inputs on the 2025 test year |
+| `fct_forecast_coverage_by_family` | `data/gold_exports/summary/fct_forecast_coverage_by_family.csv` | p50 MAE and p90 coverage per storm family, model and split |
 
 The row counts, column types and SHA-256 of every file are in
 `data/gold_exports/summary/manifest.json`. Times are UTC. An event counts in the year it starts.
@@ -57,6 +60,9 @@ erDiagram
     dim_state ||--o{ fct_utility_reliability : "state_abbr"
     dim_year ||--o{ fct_utility_reliability : "year = data_year"
     dim_year ||--o{ fct_data_quality_index : "year"
+    dim_date ||--o{ fct_restoration_predictions : "date_day = event_date"
+    dim_county ||--o{ fct_restoration_predictions : "fips_code"
+    dim_storm_type ||--o{ fct_restoration_predictions : "storm_type = storm_type_at_start"
 ```
 
 | # | From (many) | To (one) | Cardinality | Cross-filter |
@@ -80,6 +86,9 @@ erDiagram
 | 17 | `fct_utility_reliability[state_abbr]` | `dim_state[state_abbr]` | many-to-one | single |
 | 18 | `fct_utility_reliability[data_year]` | `dim_year[year]` | many-to-one | single |
 | 19 | `fct_data_quality_index[year]` | `dim_year[year]` | many-to-one | single |
+| 20 | `fct_restoration_predictions[event_date]` | `dim_date[date_day]` | many-to-one | single |
+| 21 | `fct_restoration_predictions[fips_code]` | `dim_county[fips_code]` | many-to-one | single |
+| 22 | `fct_restoration_predictions[storm_type_at_start]` | `dim_storm_type[storm_type]` | many-to-one | single |
 
 Notes on the keys:
 - I do not relate the event and county facts' own `state_abbr` to `dim_state`. A second path to
@@ -89,8 +98,20 @@ Notes on the keys:
 - `fct_utility_reliability` has 9 rows for AS, GU and MP, which `dim_state` does not cover
   (D66). Power BI puts them under the blank state. I filter `dim_state[state_abbr]` to non-blank on
   the utility page.
+- `fct_restoration_predictions` has one row per event **and model** (key `prediction_key` =
+  `event_id|model`), so every forecast measure filters to one `model` and one `eval_split`
+  (measures.md). It carries its own keys and `actual_hours`, so it is not related to
+  `fct_outage_events`: facts never filter each other. Its year comes through `dim_date`, like the
+  events; `event_year` is a convenience column.
+- The forecast relates to `dim_storm_type` on `storm_type_at_start`, the NOAA storm active when
+  the outage started (D71). `fct_outage_events[storm_type]` is the storm attributed over the whole
+  event (D35), so the same `storm_group` slicer can select a slightly different set of events in the
+  two facts. `storm_family_at_start` equals `dim_storm_type[storm_group]` for every row.
+- `fct_forecast_importance` and `fct_forecast_coverage_by_family` stay unrelated: they are already
+  aggregated, and `storm_group` is not unique in `dim_storm_type`. Use their own `feature`,
+  `storm_family`, `model` and `eval_split` columns in the visual and filter pane.
 - Turn off auto-detected relationships (File > Options > Current file > Data load) and create the
-  19 above by hand. Auto-detect would join the facts' `state_abbr` and `customers` columns.
+  22 above by hand. Auto-detect would join the facts' `state_abbr` and `customers` columns.
 
 ## Columns to hide
 
@@ -104,6 +125,7 @@ keys, duplicates of a dimension column, or pipeline internals.
 | `fct_county_reliability` | `customers`, `customer_hours_lost`, `capped_customer_hours`, `rank_without_footnotes`, `ranking_eligible`; keep `footnote_reason` and `footnote_evidence` for tooltips |
 | `fct_state_reliability` | `customers`, `customer_hours_lost`, `eaglei_counties`, `total_counties`, `ranking_eligible` |
 | `fct_utility_reliability` | `utilities_in_band`, `customers`; keep the SAIDI / SAIFI columns visible for the benchmark table |
+| `fct_restoration_predictions` | `prediction_key`, `event_id`, `event_year`, `state_abbr`, `census_region`, `storm_family_at_start` (use the dimensions), `model_version`, `prediction_time`, and the measure inputs `abs_error_hours`, `within_p90` |
 | `dim_county` | `state_name`, `census_region`, `fema_region` (use `dim_state`), `denominator_source`, `denominator_mismatch`, `calibration_factor`, `state_calibration_factor`, `peak_floor_applied`, `peak_floor_skipped`, `base_peak_customers_out` |
 | `dim_state` | `state_fips`, `calibration_factor`, `eaglei_customers`, `eia_customers` |
 | `dim_date` | `date_key`, `year` (use `dim_year`) |
@@ -145,9 +167,9 @@ in
 
 Empty fields are NULL. Pass the "en-US" culture so decimals read with a point on any locale.
 
-### fct_outage_events (Parquet)
+### fct_outage_events and fct_restoration_predictions (Parquet)
 
-The large table is not in git. It is a GitHub Release asset (D70) and is also written locally to
+The large tables are not in git. It is a GitHub Release asset (D70) and is also written locally to
 `data/gold_exports/release/` by `make export`.
 
 1. Get Data > Parquet. Paste the local path or the release asset URL
@@ -162,7 +184,8 @@ in
 ```
 
 Parquet carries the types: text keys, whole numbers, decimals, `event_date` as a date, and the
-UTC timestamps as plain datetimes. Only `overlap_hours`, a fixed decimal, may need setting to
+UTC timestamps as plain datetimes. `fct_restoration_predictions` loads the same way; its release URL
+uses the tag of the first draft release that includes it, since `data-2026-11-23` predates it. Only `overlap_hours`, a fixed decimal, may need setting to
 Decimal number. Check the file against the SHA-256 in `manifest.json` first:
 `shasum -a 256 fct_outage_events.parquet`.
 
@@ -174,5 +197,9 @@ Decimal number. Check the file against the SHA-256 in `manifest.json` first:
   `docs/analysis_results/q6_national_trend.csv`.
 - [Outage Hours per 1k Customers] by state for a year equals `outage_hours_per_1000` in
   `docs/analysis_results/q2_state_ranks.csv`.
+- With `model = "hgb"` and `eval_split = "test"`, [P50 MAE Hours] is 3.71 and [P90 Coverage] is
+  89.8%; for `baseline` they are 4.22 and 90.8% (`docs/forecast_results.md`). By
+  `dim_storm_type[storm_group]` both equal `mae_p50_hours` and `coverage_p90` in
+  `fct_forecast_coverage_by_family.csv`.
 - [Utility SAIDI vs Peer Median] on an Eversource or National Grid row equals `saidi_vs_median` in
   `docs/analysis_results/q5_eversource_national_grid.csv`.

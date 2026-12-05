@@ -82,6 +82,7 @@ incrementally in D56). See `docs/data_profile.md`.
 | D73 | Forecast models: log target, tune on 2024, retrain on 2022-2024, evaluate once on 2025; four models with p50 and p90 | Forecast | 2026-11-24 |
 | D74 | Forecast p90 calibration: conformal offset only when 2024 coverage is more than 3 points off; not needed (87.5-88.8%) | Forecast | 2026-11-24 |
 | D75 | `prior_eligible_event_count` counted with COUNT(CASE ...): DuckDB and Databricks disagreed on COUNT_IF over only NULLs | Gold / Forecast | 2026-11-24 |
+| D76 | Forecast in the Power BI export: predictions with event keys and actual hours on the release, importance and per-family coverage as summary CSVs | Forecast / Export | 2026-12-05 |
 
 ---
 
@@ -2821,6 +2822,50 @@ did not include the column, so the difference went unnoticed. This is the same k
 `prior_eligible_event_count` falls from 25.1% to 24.8% (the same as `prior_event_count`). After
 the fix the checksums match on both engines (train 164,473 events, 109,545 with a known count and
 6,546,632 in total; test 57,235, 57,235 and 6,465,603), and so do the model data fingerprints.
+
+## D76. Restoration forecast in the Power BI export
+
+**What:**
+1. `make export` (`scripts/export_marts.py`) also exports the forecast (names in
+   `mart_export.forecast` in `config/pipeline.yml`):
+   - `fct_restoration_predictions` (release Parquet): `gold_restoration_predictions` joined on
+     `event_id` to `gold_restoration_features` for the keys Power BI relates on (`fips_code`,
+     `event_date` = UTC date of `event_start`, `storm_type_at_start`), plus `event_year`,
+     `storm_family_at_start`, `census_region`, the actual `duration_hours` as `actual_hours`, and
+     two measure inputs, `abs_error_hours` and `within_p90`. Key: `prediction_key` = `event_id|model`.
+   - `fct_forecast_importance` and `fct_forecast_coverage_by_family` (summary CSVs), reshaped
+     from `importance` and `test` / `validation` `storm_family` in `docs/forecast_results.json`.
+   - The export stops if the join drops a prediction, if the predictions' `model_version` differs
+     from the results file, or if the exported rows do not reproduce the overall p50 MAE and p90
+     coverage of every model and split in the results file.
+   - `manifest.json` lists the three files and records `forecast_engine`. Because the release step
+     reads the manifest, `make release-draft` uploads the predictions file with the events.
+2. `make export-forecast` (`--forecast-only`) refreshes just these files and their manifest entries,
+   leaving the mart exports untouched.
+3. Both splits are exported, each with its actual hours. The 2024 validation events were used for
+   tuning, so the measures only read one `eval_split` at a time, and page 7 defaults to `test`.
+4. Power BI relates the predictions to `dim_date`, `dim_county` and `dim_storm_type`, not to
+   `fct_outage_events` (powerbi/data_model.md, relationships 20-22).
+
+**Why:**
+- Page 7 needs the actual hours and dimension keys next to each prediction. Relating the
+  predictions to `fct_outage_events` would make facts filter each other, which D70 rules out.
+- Taking importance and coverage from the results file means the dashboard shows the same numbers
+  as `docs/forecast_results.md`, without recomputing them in DAX. The metric check catches a stale
+  predictions table.
+- `storm_type_at_start` is the storm feature the model used, so slicing the forecast by it is
+  faithful to the model. `storm_family_at_start` equals `dim_storm_type[storm_group]` on all rows.
+
+**Rows affected:**
+- `fct_restoration_predictions`: 454,700 rows (4 models x (57,235 test + 56,440 validation)
+  events), 16.4 MB. None lost in the join. Every `event_id` is in `fct_outage_events` with the
+  same `fips_code`, `event_date` and duration, and every `fips_code` is in `dim_county`.
+- `fct_forecast_importance`: 23 rows. `fct_forecast_coverage_by_family`: 80 rows
+  (10 families x 4 models x 2 splits).
+- No Gold, mart or forecast values change.
+- The first export (2026-12-05) came from the DuckDB full build. The Databricks SQL warehouse
+  refused new sessions that day. The forecast tables have the same data fingerprint on both
+  engines (D75), and the export reproduces `docs/forecast_results.json` exactly.
 
 ---
 

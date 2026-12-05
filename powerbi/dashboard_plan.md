@@ -140,25 +140,25 @@ which places are footnoted or restated?
 **Question:** Two hours into an outage, how well can its total length be forecast, and where is
 the forecast trustworthy?
 
-Data: `workspace.outages.gold_restoration_predictions` (one row per eligible event and model;
-`eval_split` = `validation` for 2024, `test` for 2025), related to `fct_outage_events` on
-`event_id` for the actual `duration_hours`, storm group and region. Feature importance comes from
-`docs/forecast_results.json` (`importance`), imported as a small table. Design: D71, D72; numbers:
-`docs/forecast_results.md`.
+Data: `fct_restoration_predictions` (the export of `gold_restoration_predictions`, D76: one row per
+eligible event and model; `eval_split` = `validation` for 2024, `test` for 2025), carrying the
+actual hours and related to `dim_date`, `dim_county` and `dim_storm_type`. Feature importance and
+per-family coverage are `fct_forecast_importance` and `fct_forecast_coverage_by_family`
+(data_model.md). Design: D71-D76; numbers: `docs/forecast_results.md`.
 
 | Visual | Fields |
 |---|---|
-| Scatter (log axes) | X `p50_hours`, Y actual `duration_hours`, filtered to `model = 'hgb'` and `eval_split = 'test'`; a y = x reference line |
+| Scatter (log axes) | X `p50_hours`, Y `actual_hours`, filtered to `model = 'hgb'` and `eval_split = 'test'`; a y = x reference line |
 | Clustered bar: p90 coverage by storm family | Axis `dim_storm_type[storm_group]`, value [P90 Coverage] (share of events with actual <= `p90_hours`), legend `model`; a constant line at 90%; event count in the tooltip |
 | Card row | [P50 MAE Hours] and [P90 Coverage] for `hgb`, and the same for `baseline` |
-| Bar: feature importance | Axis `feature`, value `mae_p50_increase`, top 12, sorted descending |
+| Bar: feature importance | Axis `feature`, value `mae_p50_increase_hours`, top 12, sorted descending |
 | Text box | The notes below |
 
 **Slicers:** `model` (single select, default `hgb`); `eval_split` (default `test`);
 `dim_state[census_region]`.
 
-**Measures (add to measures.md when built):** [P90 Coverage] = share of rows with
-`duration_hours <= p90_hours`; [P50 MAE Hours] = average of `ABS(duration_hours - p50_hours)`.
+**Measures:** [P50 MAE Hours], [P90 Coverage] and the predicted-vs-actual measures in
+measures.md ("Restoration forecast").
 
 **Text box:**
 - The forecast is made 2 hours after an outage starts, for outages still above their county

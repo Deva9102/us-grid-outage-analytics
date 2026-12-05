@@ -45,8 +45,8 @@ read it, so I change values there and nowhere else.
 | `make job-deploy` | Renders the job SQL from `config/pipeline.yml` into `build/databricks/` and deploys the Databricks Job in `databricks.yml` (D54). |
 | `make job-run` | Runs the deployed job once and prints each task's result and duration. Deploying, repairs and failed gates are in `docs/runbook.md`. |
 | `make quality` | Runs every check in `sql/databricks/90_quality_checks.sql` and appends the results to `gold_quality_results`. `make quality ENGINE=duckdb` builds the pipeline locally and runs the same checks. |
-| `make export` | Writes the dbt marts for Power BI (D70): the small tables as CSV to `data/gold_exports/summary/` (committed, with `manifest.json`), and `fct_outage_events` as Parquet to `data/gold_exports/release/` (gitignored). |
-| `make release-draft` | Uploads the Parquet export to a draft GitHub Release with the GitHub CLI, or prints the manual upload steps. I publish the draft by hand. |
+| `make export` | Writes the dbt marts for Power BI (D70): the small tables as CSV to `data/gold_exports/summary/` (committed, with `manifest.json`), and `fct_outage_events` as Parquet to `data/gold_exports/release/` (gitignored). It also exports the restoration forecast (D76): predictions as Parquet, feature importance and per-storm-family coverage as CSV. `make export-forecast` refreshes only those. |
+| `make release-draft` | Uploads the Parquet exports (events and forecast predictions) to a draft GitHub Release with the GitHub CLI, or prints the manual upload steps. I publish the draft by hand. |
 | `make export-gold` | Writes the Gold tables to `data/gold_exports/` as CSV, split by year above 50 MB. Gitignored (D50). |
 | `make dbt-test-local` | Builds the pipeline on the fixture into a DuckDB file, runs `dbt build` on it (14 marts and their tests) and checks the marts against Gold. |
 | `make dbt-build` | `dbt build` on Databricks: the star schema marts in `workspace.outages`, then the same check against Gold (D66). |
@@ -128,7 +128,8 @@ predict its total duration as a median (p50) and a 90th percentile (p90). Featur
 what is known at that moment (readings up to two hours, the storm active at the start, county size
 and county history from earlier years); tests prove no feature reads past it. I train on 2022-2024
 and test on 2025. The storm-family baseline is in [docs/forecast_baseline.md](docs/forecast_baseline.md);
-design choices are D71 in [docs/decisions.md](docs/decisions.md).
+design choices are D71 in [docs/decisions.md](docs/decisions.md). The predictions, with the actual
+hours of every 2024 and 2025 event, are exported for the dashboard's forecast page (D76).
 
 ## Next Steps
 
