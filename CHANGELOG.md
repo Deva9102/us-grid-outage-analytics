@@ -1,6 +1,22 @@
 # Changelog
 
-Changes that restate results I published earlier.
+Releases, and changes that restate results I published earlier.
+
+## v1.0.0 (2026-12-05)
+
+The first complete version: a Databricks pipeline from raw data to dashboard, for 2022-2025.
+
+- **Pipeline:** Bronze, Silver and Gold on Databricks as a Job, with 123 quality checks run as
+  gates after each layer and every cleaning choice in `docs/decisions.md` (D1-D78).
+- **Star schema:** 14 dbt marts, reconciled with Gold, exported for Power BI.
+- **Analysis:** six questions answered in `docs/findings.md` and `docs/case_study.md`, every number
+  rechecked by `make check-findings`.
+- **Forecast:** p50 and p90 restoration time two hours into an outage. On 2025 outages the p50
+  error is 12% lower than the baseline (3.71 h against 4.22 h), and p90 coverage is 89.8% (D71-D76).
+- **Dashboard:** seven Power BI pages, with the screenshots in `powerbi/screenshots/`.
+- **Scope:** Databricks is the only warehouse; the planned Snowflake copy is dropped (D77). Large
+  Parquet exports are rebuilt locally with `make export`; there is no data release (D78).
+- No results are restated in this release.
 
 ## 2026-11-22: empty readings no longer split outages (D64)
 
