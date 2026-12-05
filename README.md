@@ -2,136 +2,205 @@
 
 [![CI](https://github.com/Deva9102/us-grid-outage-analytics/actions/workflows/ci.yml/badge.svg)](https://github.com/Deva9102/us-grid-outage-analytics/actions/workflows/ci.yml)
 
-## Overview
+I built an end-to-end pipeline that measures how storms drive power outages in every US county.
+It covers 2022-2025: the DOE EAGLE-I outage feed at 15-minute intervals, matched to NOAA storm
+events and benchmarked against EIA-861 utility reliability. It is for **utility storm operations
+and reliability teams**: how long outages last after each kind of storm, which places keep getting
+hit, how a utility compares with its peers, and how long an outage still in progress is likely to
+last. The pipeline runs as a Databricks Job (Bronze, Silver, Gold) with quality gates after every
+layer. dbt builds a star schema on top, a Power BI dashboard reads it, and a restoration-time
+forecast is scored on 2025.
 
-## Questions I Answer
+**Read more:** [findings](docs/findings.md) · [case study](docs/case_study.md) ·
+[decisions log](docs/decisions.md) · [forecast model card](docs/model_card_restoration.md) ·
+[data dictionary](docs/data_dictionary.md)
 
-## Data Sources
+## Key findings
 
-### Exported data
+Every number comes from a query in `sql/analysis/` or from `docs/forecast_results.md`.
+`make check-findings` reruns the queries and fails if any number has changed.
 
-I publish the dbt marts for Power BI (D70). The small tables are committed as CSV in
-[`data/gold_exports/summary/`](data/gold_exports/summary/). The outage events table is too large
-for git and is attached to a GitHub Release:
-- Release: [data-2026-11-23](https://github.com/Deva9102/us-grid-outage-analytics/releases/tag/data-2026-11-23)
-- Download: [fct_outage_events.parquet](https://github.com/Deva9102/us-grid-outage-analytics/releases/download/data-2026-11-23/fct_outage_events.parquet)
-- Manifest: [`data/gold_exports/summary/manifest.json`](data/gold_exports/summary/manifest.json) lists
-  every file's rows, column types and SHA-256. Check a download with
-  `shasum -a 256 fct_outage_events.parquet`.
+1. **2024 was twice as bad as 2022, and not because of coverage.** Customer-hours lost in 2024
+   were **2.01x** the 2022 level in the same 3,006 counties that reported in every year.
+2. **One hurricane outage dwarfs the rest.** Hurricane Beryl in Harris County TX cost
+   **135.5 M customer-hours** over 255 hours, with 1,660,703 customers out at the peak.
+   Hurricanes and tropical storms cause **18.1%** of all customer-hours from only **0.2%** of
+   events.
+3. **Large outages last days after hurricanes and winter storms, about a day after
+   thunderstorms.** Outages with 10,000+ customers out last a median of **77 h** after tropical
+   systems (one in ten lasts over 331 h), **50 h** after winter weather and **28 h** after
+   thunderstorm wind.
+4. **Eversource beats its peers; National Grid's Niagara Mohawk trails.** In 2025 Eversource's
+   three companies ran at **0.62x-0.81x** the median SAIDI of very large utilities. Niagara Mohawk
+   was at **1.32x**, ranking 43 of 62.
+5. **Two hours into an outage, the forecast cuts restoration-time error by 12%.** On 57,235
+   held-out 2025 outages, the gradient-boosting model's p50 error is **3.71 h**, against 4.22 h
+   for the storm-and-region baseline. Its p90 bound covers **89.8%** of outages, against a 90%
+   target.
+
+## Dashboard
+
+I built the dashboard by hand in Power BI Desktop from the exported marts. The data model and DAX
+measures are in [`powerbi/`](powerbi/).
+
+**1. Overview:** customer-hours per year and the ten largest outages. 2024 stands out, driven
+by Beryl, Helene and Milton.
+![Overview](powerbi/screenshots/1_overview.jpeg)
+
+**2. Where it hits hardest:** outage hours per 1,000 customers by state and county, one year at a
+time.
+![Where it hits hardest](powerbi/screenshots/2_where_it_hits_hardest.jpeg)
+
+**3. Storms and restoration:** median restoration of large outages by storm type, and each
+region's mix of causes.
+![Storms and restoration](powerbi/screenshots/3_storms_restoration.jpeg)
+
+**4. Event detail:** a drill-through page for one outage, with its data-quality flags.
+![Event detail](powerbi/screenshots/4_event_detail.jpeg)
+
+**5. Utility benchmark:** SAIDI against the median of same-size peers, from EIA-861.
+![Utility benchmark](powerbi/screenshots/5_utility_benchmark.jpeg)
+
+**6. Restoration forecast:** predicted against actual outage length, p90 coverage by storm type,
+and what drives the prediction.
+![Restoration forecast](powerbi/screenshots/6_restoration_forecast.jpeg)
+
+**7. Data quality:** county coverage, footnoted rows and known limitations.
+![Data quality](powerbi/screenshots/7_data_quality.jpeg)
 
 ## Architecture
 
-## Repository Structure
+```mermaid
+flowchart LR
+    subgraph Sources
+        E[DOE EAGLE-I<br/>15-min county outages]
+        N[NOAA Storm Events]
+        I[EIA-861 SAIDI / SAIFI]
+        O[DOE OE-417]
+        C[US Census FIPS & regions]
+    end
+    subgraph Job["Databricks Job · workspace.outages"]
+        B[Bronze<br/>raw as loaded]
+        QB{{quality gate}}
+        S[Silver<br/>unified, UTC, 5-digit FIPS]
+        QS{{quality gate}}
+        G[Gold<br/>events, storm match,<br/>reliability per 1,000]
+        QG{{quality gate}}
+        B --> QB --> S --> QS --> G --> QG
+    end
+    Sources --> B
+    QG --> D[dbt marts<br/>star schema]
+    QG --> F[Restoration forecast<br/>scikit-learn, p50 / p90]
+    F --> D2[gold_restoration_predictions]
+    D --> X[make export<br/>CSV + Parquet]
+    D2 --> X
+    X --> P[Power BI dashboard]
+```
 
-## Setup
+## Why these tools
 
-I run everything through `make`. Copy `.env.example` to `.env` and fill in the Databricks
-connection first. Every tunable value (years, event and dropout rules, calibration and ranking
-thresholds, storm windows, catalog and schema) lives in `config/pipeline.yml`; the SQL and scripts
-read it, so I change values there and nowhere else.
+- **Databricks (Free Edition, Unity Catalog):** a managed Spark warehouse and Job scheduler. All
+  pipeline logic is SQL in one schema, partitioned by year and state to stay within quota.
+- **SQL first:** the cleaning and event rules are readable and reviewable, and the same files run
+  on Databricks and DuckDB.
+- **DuckDB:** runs the real pipeline SQL locally and in CI on a small fixture, with no cloud
+  access.
+- **dbt:** a tested star schema on top of Gold, with lineage and docs, in portable SQL.
+- **Python + uv:** downloads, orchestration and checks in a locked, project-local environment.
+- **scikit-learn:** quantile gradient boosting and linear models for the p50 and p90 forecast.
+- **Power BI:** the dashboard tool utility analytics teams already use.
+- **GitHub Actions:** lint, tests and a dbt build on every push.
 
-| Target | What it does |
-|---|---|
-| `make setup` | Installs the uv environment and validates `config/pipeline.yml`. |
-| `make download` | Downloads every raw source into `data/raw/<source>/<year>/` (folders are created by the scripts). |
-| `make profile` | Profiles the raw files; the results feed `docs/data_profile.md`. |
-| `make test` | Fast pytest suite (about 1 second): the real Databricks SQL, rendered from `config/pipeline.yml`, runs in DuckDB on the small real sample in `tests/fixtures/` and is checked against exact expected values, including all quality gates. No Databricks or downloads needed. |
-| `make test-slow` | The full-data DuckDB checks on `data/raw/` (several minutes). |
-| `make lint` | ruff on the Python, sqlfluff (Databricks dialect) on `sql/databricks/`. |
-| `make ci` | `lint` then `test`: the same checks GitHub Actions runs on every push and pull request. |
-| `make fixture` | Rebuilds `tests/fixtures/` from `data/raw/` (`scripts/build_test_fixture.py`). |
-| `make pipeline` | Converts and uploads the raw files, runs all SQL on Databricks, runs the quality gate after Bronze, Silver and Gold (a failed check stops the run), then verifies row counts and the top 10 events. It loads only the years in `incremental.load_years` and leaves the others untouched (D56); `--full` rebuilds every year. |
-| `make cli` | Installs the pinned Databricks CLI into `.tools/` (checksum verified, no global install). |
-| `make job-deploy` | Renders the job SQL from `config/pipeline.yml` into `build/databricks/` and deploys the Databricks Job in `databricks.yml` (D54). |
-| `make job-run` | Runs the deployed job once and prints each task's result and duration. Deploying, repairs and failed gates are in `docs/runbook.md`. |
-| `make quality` | Runs every check in `sql/databricks/90_quality_checks.sql` and appends the results to `gold_quality_results`. `make quality ENGINE=duckdb` builds the pipeline locally and runs the same checks. |
-| `make export` | Writes the dbt marts for Power BI (D70): the small tables as CSV to `data/gold_exports/summary/` (committed, with `manifest.json`), and `fct_outage_events` as Parquet to `data/gold_exports/release/` (gitignored). It also exports the restoration forecast (D76): predictions as Parquet, feature importance and per-storm-family coverage as CSV. `make export-forecast` refreshes only those. |
-| `make release-draft` | Uploads the Parquet exports (events and forecast predictions) to a draft GitHub Release with the GitHub CLI, or prints the manual upload steps. I publish the draft by hand. |
-| `make export-gold` | Writes the Gold tables to `data/gold_exports/` as CSV, split by year above 50 MB. Gitignored (D50). |
-| `make dbt-test-local` | Builds the pipeline on the fixture into a DuckDB file, runs `dbt build` on it (14 marts and their tests) and checks the marts against Gold. |
-| `make dbt-build` | `dbt build` on Databricks: the star schema marts in `workspace.outages`, then the same check against Gold (D66). |
-| `make dbt-docs` | dbt docs for the fixture build, with the lineage graph (`docs/images/dbt_lineage.png`). |
-| `make analysis` | Runs `sql/analysis/` on the marts (Databricks by default), saves the results to `docs/analysis_results/`, renders the findings and case study, and redraws the charts. |
-| `make check-findings` | Reruns the analysis queries and confirms every number in the findings and case study still matches. |
-| `make charts` | Redraws the five charts in `docs/images/` from the saved results. |
-| `make data-dictionary` | Writes `docs/data_dictionary.md` from the dbt docs. |
-| `make all` | `setup`, `download`, `test`, `pipeline`, `quality`, `dbt-build`, `export` in order. |
-| `make clean` | Removes `logs/` and Python caches; raw data is kept. |
+## Data quality approach
 
-Each run logs its steps (start time, duration, row counts) to `logs/` and prints a summary table.
+- **Decisions log:** every cleaning and design choice is in [docs/decisions.md](docs/decisions.md)
+  (D1-D78), with what changed, why, and how many rows it affected.
+- **Quality gates:** 123 checks in `sql/databricks/90_quality_checks.sql` run after Bronze,
+  Silver and Gold. Row counts must match exactly, and a failed check stops the Job.
+- **Tests:** pytest runs the real Databricks SQL in DuckDB on a fixture of real data and checks
+  exact expected values. It also covers the quality gates and proves the forecast features never
+  read past the prediction moment.
+- **CI:** ruff, sqlfluff, pytest and a dbt build with its tests run on every push and pull request.
+- **Reconciliation:** `scripts/reconcile_marts.py` checks that the dbt marts match Gold exactly,
+  and `make check-findings` checks every published number against a fresh query run.
+  Restatements are logged in [CHANGELOG.md](CHANGELOG.md).
 
-## Pipeline
+## How to reproduce
 
-### Bronze
+Copy `.env.example` to `.env` and fill in the Databricks connection. Every tunable value lives in
+`config/pipeline.yml`.
 
-### Silver
+| Step | Target | What it does |
+|---|---|---|
+| 1 | `make setup` | Installs the uv environment and validates the config. |
+| 2 | `make download` | Downloads every raw source into `data/raw/<source>/<year>/`. |
+| 3 | `make test` | Fast pytest suite on `tests/fixtures/`; no cloud access needed. |
+| 4 | `make pipeline` | Uploads the raw files and runs Bronze, Silver and Gold on Databricks with the quality gates. `make job-deploy` and `make job-run` run the same steps as a Databricks Job. |
+| 5 | `make quality` | Reruns every quality check and logs the results. |
+| 6 | `make dbt-build` | Builds and tests the dbt marts, then reconciles them with Gold. |
+| 7 | `make forecast-features`, `make forecast-train`, `make forecast-evaluate` | Builds features, trains on 2022-2024 and scores once on 2025. |
+| 8 | `make export` | Writes the summary CSVs (committed) and the large Parquet files for Power BI. |
+| 9 | `make analysis`, `make check-findings` | Runs the analysis queries, renders the findings and checks every number. |
 
-### Gold
+`make all` runs steps 1-6 and 8. `make test-slow` runs the full-data DuckDB checks, and `make help`
+lists every target. The large Parquet exports (`fct_outage_events`,
+`fct_restoration_predictions`) are rebuilt locally with `make export` and are not committed. The
+committed `data/gold_exports/summary/manifest.json` holds their SHA-256 so a rebuild can be
+checked.
 
-## dbt Star Schema
+## Project structure
 
-`dbt/` turns the Gold tables into a star schema for Power BI and the later Snowflake copy (D66):
-five facts (`fct_outage_events`, `fct_state_reliability`, `fct_county_reliability`,
-`fct_territory_reliability`, `fct_utility_reliability`), three coverage facts
-(`fct_county_coverage`, `fct_published_coverage`, `fct_data_quality_index`, D67) and six dimensions
-(`dim_county`, `dim_state`, `dim_date`, `dim_year`, `dim_storm_type`, `dim_utility`). The marts reshape Gold without
-recomputing anything, and `scripts/reconcile_marts.py` checks that they match Gold exactly. An
-event counts in the year it starts. dbt has its own uv environment in `dbt/`; see `dbt/README.md`.
+```
+config/pipeline.yml        every tunable value (years, rules, thresholds, schema)
+scripts/                   downloads, pipeline runner, quality gates, export, forecast
+sql/databricks/            01 Bronze, 02 Silver, 03-04 Gold, 90 quality checks
+sql/analysis/              the six analysis queries behind docs/findings.md
+dbt/                       star schema marts and tests (own uv environment)
+databricks.yml             the Databricks Job (Bronze → gates → Gold)
+tests/                     pytest suite and the real-data fixture
+data/reference/            small committed lookup tables
+data/gold_exports/summary/ committed CSV exports and manifest.json
+powerbi/                   data model, DAX measures, dashboard plan, theme, screenshots
+docs/                      findings, case study, decisions, model card, data dictionary, runbook
+```
 
-![dbt lineage](docs/images/dbt_lineage.png)
+## Limitations
 
-## Snowflake Star Schema
-
-## Power BI Dashboard
-
-I build the dashboard by hand in Power BI Desktop from the marts. `make export` writes the small
-marts as CSV to `data/gold_exports/summary/` (committed) and `fct_outage_events` as Parquet for a
-GitHub Release (D70). The handoff is in `powerbi/`:
-- [data_model.md](powerbi/data_model.md): the tables to load, relationships, hidden columns and
-  how to load the Parquet file.
-- [measures.md](powerbi/measures.md): the DAX measures, each with the saved query result it must
-  match.
-- [dashboard_plan.md](powerbi/dashboard_plan.md): six pages, one question each.
-- [theme.json](powerbi/theme.json): a colour-blind-safe theme matching the charts.
-
-## Key Findings
-
-The answers to the six questions, with result tables and charts, are in
-[docs/findings.md](docs/findings.md). A one-page summary for a utility storm operations manager is
-in [docs/case_study.md](docs/case_study.md). Every number in both comes from a query in
-`sql/analysis/` on the dbt marts, and `make check-findings` reruns the queries and fails if a number
-no longer matches (D68). Mart tables and columns are described in
-[docs/data_dictionary.md](docs/data_dictionary.md).
-
-![Ten largest outage events](docs/images/chart_top10_events.png)
-
-## Known Limitations
-
-- EAGLE-I misses outages shorter than its 15-minute collection run and is less reliable for small
-  and rural utilities. Earlier years have lower coverage, so I never report coverage growth as
-  outage growth.
+- EAGLE-I misses outages shorter than 15 minutes and is less reliable for small and rural
+  utilities. Earlier years have lower coverage, so I compare years on the same counties and never
+  report coverage growth as outage growth.
 - EAGLE-I is county-level. Utility comparisons come only from EIA-861 SAIDI and SAIFI.
-- 2025 (loaded incrementally, D56-D60): Connecticut reports in its nine planning regions instead of
-  its eight counties from 2025-05-29. The planning regions have no customer denominator, so
-  Connecticut's 2025 state and county rates are footnoted, not ranked (D60). 6.5% of the 2025
-  readings have an empty customers-out value. They add no customers out, but a run of them of up to
-  24 hours between two outage readings no longer ends the event (D64), so the 2025-04-16 Puerto Rico
-  blackout is one event per PREPA region. The hours inside those runs are not counted, so such events
-  are lower bounds; events next to a longer run are flagged `spans_empty_gap`. OE-417 reports for
-  2024 and 2025 are not loaded (the official host is unreachable from my network, D25, D59), so the
-  OE-417 cross-check covers 2022-2023 only.
+- 37% of customer-hours have no NOAA storm match. That includes Hurricane Beryl in Harris County,
+  which NOAA does not place there.
+- Connecticut reports by planning region from 2025-05-29, and those regions have no customer
+  denominator, so its 2025 rates are footnoted, not ranked (D60).
+- Puerto Rico figures are PREPA operating regions, not municipios (D22). OE-417 reports are loaded
+  for 2022-2023 only (D25, D59).
+- The forecast uses the NOAA storm type as a stand-in for live weather warnings, and its hurricane
+  results rest on few 2025 events (D72).
 
-## Restoration-Time Forecast (in progress)
-
-I am adding an estimated-time-of-restoration forecast: two hours after an outage event starts,
-predict its total duration as a median (p50) and a 90th percentile (p90). Features come only from
-what is known at that moment (readings up to two hours, the storm active at the start, county size
-and county history from earlier years); tests prove no feature reads past it. I train on 2022-2024
-and test on 2025. The storm-family baseline is in [docs/forecast_baseline.md](docs/forecast_baseline.md);
-design choices are D71 in [docs/decisions.md](docs/decisions.md). The predictions, with the actual
-hours of every 2024 and 2025 event, are exported for the dashboard's forecast page (D76).
-
-## Next Steps
+## Next steps
 
 - Give Connecticut's nine planning regions customer denominators (Census planning-region
-  crosswalk) so Connecticut 2025 can be ranked instead of footnoted (D60).
+  crosswalk) so Connecticut 2025 can be ranked (D60).
+- Add county adjacency, so storms and outages in neighbouring counties can inform attribution and
+  the forecast.
+- Ingest a live outage feed (for example Massachusetts MEMA) to score the forecast on outages as
+  they happen.
+
+## Data
+
+- **DOE EAGLE-I** county outage data, Oak Ridge National Laboratory, licensed
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **NOAA** Storm Events Database, National Centers for Environmental Information.
+- **EIA** Form 861 annual electric power industry reliability data, US Energy Information
+  Administration.
+- **DOE** OE-417 electric emergency and disturbance reports, Office of Cybersecurity, Energy
+  Security, and Emergency Response.
+- **US Census Bureau** county FIPS codes and Census regions.
+
+Raw data is downloaded by the scripts and is not redistributed in this repository.
+
+## License
+
+Code is released under the [MIT License](LICENSE). The data remains under its sources' terms.
