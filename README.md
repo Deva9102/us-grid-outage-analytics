@@ -41,7 +41,9 @@ Every number comes from a query in `sql/analysis/` or from `docs/forecast_result
 ## Dashboard
 
 I built the dashboard by hand in Power BI Desktop from the exported marts. The data model and DAX
-measures are in [`powerbi/`](powerbi/).
+measures are in [`powerbi/`](powerbi/). Dashboard pages cover the 50 states and DC; findings
+include Puerto Rico and the US Virgin Islands, so a few medians differ by about an hour (for
+example 76 h vs 77 h for hurricanes).
 
 **1. Overview:** customer-hours per year and the ten largest outages. 2024 stands out, driven
 by Beryl, Helene and Milton.
