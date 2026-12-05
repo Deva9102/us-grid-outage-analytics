@@ -53,13 +53,13 @@ time.
 
 **3. Storms and restoration:** median restoration of large outages by storm type, and each
 region's mix of causes.
-![Storms and restoration](powerbi/screenshots/3_storms_restoration.jpeg)
+![Storms and restoration](powerbi/screenshots/3_storms_restoration.png)
 
 **4. Event detail:** a drill-through page for one outage, with its data-quality flags.
 ![Event detail](powerbi/screenshots/4_event_detail.jpeg)
 
 **5. Utility benchmark:** SAIDI against the median of same-size peers, from EIA-861.
-![Utility benchmark](powerbi/screenshots/5_utility_benchmark.jpeg)
+![Utility benchmark](powerbi/screenshots/5_utility_benchmark.png)
 
 **6. Restoration forecast:** predicted against actual outage length, p90 coverage by storm type,
 and what drives the prediction.
