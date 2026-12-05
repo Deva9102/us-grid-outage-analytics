@@ -1,1 +1,7 @@
 *.sql linguist-detectable=true
+# Binary files: never diff, merge or convert line endings
+*.pbix binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.parquet binary
