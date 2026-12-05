@@ -1,7 +1,7 @@
 -- One row per calendar day from date_spine_start to date_spine_end (exclusive). Events join on
 -- the date they start (event_date), because an event counts in the year it starts.
 WITH
--- dbt's portable date spine: the same SQL on Databricks, DuckDB and Snowflake.
+-- dbt's portable date spine: the same SQL on Databricks and DuckDB.
 days AS (
     {{ dbt.date_spine(
         "day",

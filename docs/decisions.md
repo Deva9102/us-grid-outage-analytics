@@ -83,6 +83,8 @@ incrementally in D56). See `docs/data_profile.md`.
 | D74 | Forecast p90 calibration: conformal offset only when 2024 coverage is more than 3 points off; not needed (87.5-88.8%) | Forecast | 2026-11-24 |
 | D75 | `prior_eligible_event_count` counted with COUNT(CASE ...): DuckDB and Databricks disagreed on COUNT_IF over only NULLs | Gold / Forecast | 2026-11-24 |
 | D76 | Forecast in the Power BI export: predictions with event keys and actual hours on the release, importance and per-family coverage as summary CSVs | Forecast / Export | 2026-12-05 |
+| D77 | No Snowflake copy: Databricks is the single warehouse; Snowflake target, dependencies and folder removed, dbt SQL stays portable | Architecture | 2026-12-05 |
+| D78 | v1.0.0 ships no GitHub data release: large Parquet exports are rebuilt locally with `make export` | Export | 2026-12-05 |
 
 ---
 
@@ -2866,6 +2868,42 @@ the fix the checksums match on both engines (train 164,473 events, 109,545 with 
 - The first export (2026-12-05) came from the DuckDB full build. The Databricks SQL warehouse
   refused new sessions that day. The forecast tables have the same data fingerprint on both
   engines (D75), and the export reproduces `docs/forecast_results.json` exactly.
+
+## D77. No Snowflake copy: Databricks is the single warehouse
+
+**What:** I dropped the planned Snowflake star-schema copy. Removed:
+- the `snowflake` target in `dbt/profiles.yml.example`;
+- `dbt-snowflake` from `dbt/pyproject.toml` and `snowflake-connector-python` from `pyproject.toml`
+  (both lock files updated);
+- the `SNOWFLAKE_*` keys in `.env.example`;
+- the empty `sql/snowflake/` folder;
+- Snowflake mentions in the README, `dbt/README.md` and a model comment.
+
+The dbt models keep their portable SQL (D66): they still build on Databricks and DuckDB, and CI
+builds them on DuckDB. Earlier entries that mention Snowflake (D65, D66) are kept as written; this
+entry supersedes those parts.
+
+**Why:** No question in this project needs a second warehouse. The marts already live in
+`workspace.outages` next to Gold, the Power BI handoff reads exported files (D70), and a copy
+would add one more load, schedule and set of credentials to keep in sync, with no new answer.
+One warehouse also keeps a single source of truth for every number in `docs/findings.md`.
+
+**Rows affected:** None. No table, mart or export changes; dbt build on the fixture passes
+unchanged.
+
+## D78. No GitHub data release for v1.0.0
+
+**What:** v1.0.0 has no data release. The README and `powerbi/data_model.md` no longer link to a
+release asset: the large Parquet exports (`fct_outage_events`, `fct_restoration_predictions`) are
+rebuilt locally with `make export` into `data/gold_exports/release/`, which stays gitignored. The
+small summary CSVs and `manifest.json` stay committed, so a rebuilt file can still be checked
+against its SHA-256. `make release-draft` (D70) stays available, but no release is part of v1.0.0.
+
+**Why:** A release asset is a second copy of the data that can drift from the code that describes
+it, and the first draft predates the forecast export (D76). Rebuilding from the pipeline keeps one
+path from raw data to dashboard, and the manifest still proves a rebuild matches.
+
+**Rows affected:** None; documentation only.
 
 ---
 

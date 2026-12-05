@@ -19,14 +19,3 @@ us_grid_outages:
       path: "{{ env_var('DBT_DUCKDB_PATH', '../build/duckdb/fixture.duckdb') }}"
       schema: main
       threads: 4
-    # Placeholder for the warehouse copy (built later, in the project's own database only).
-    snowflake:
-      type: snowflake
-      account: "{{ env_var('SNOWFLAKE_ACCOUNT', 'not_configured') }}"
-      user: "{{ env_var('SNOWFLAKE_USER', 'not_configured') }}"
-      password: "{{ env_var('SNOWFLAKE_PASSWORD', 'not_configured') }}"
-      role: "{{ env_var('SNOWFLAKE_ROLE', 'not_configured') }}"
-      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'not_configured') }}"
-      database: "{{ env_var('SNOWFLAKE_DATABASE', 'US_GRID_OUTAGES') }}"
-      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'MARTS') }}"
-      threads: 4

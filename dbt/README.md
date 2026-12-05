@@ -1,6 +1,6 @@
 # dbt star schema
 
-The marts for Power BI and the later Snowflake copy, built on the pipeline's Gold tables (D66 in
+The marts for Power BI, built on the pipeline's Gold tables (D66 in
 `docs/decisions.md`). They reshape Gold without recomputing any metric; every rule stays in
 `sql/databricks/`.
 
@@ -26,9 +26,8 @@ make dbt-build        # dbt build on Databricks (workspace.outages), then the sa
 make dbt-docs         # docs for the fixture build
 ```
 
-Or from `dbt/`: `uv run python run_dbt.py <command> --target duckdb|databricks|snowflake`.
+Or from `dbt/`: `uv run python run_dbt.py <command> --target duckdb|databricks`.
 `run_dbt.py` loads `../.env` and creates `profiles.yml` from `profiles.yml.example` on first use.
 Credentials are only read from the environment. For the full data locally, build it with
 `uv run python scripts/build_duckdb.py --root data/raw --out build/duckdb/full.duckdb` and set
-`DBT_DUCKDB_PATH=../build/duckdb/full.duckdb`. The `snowflake` target is a placeholder until the
-warehouse copy is built.
+`DBT_DUCKDB_PATH=../build/duckdb/full.duckdb`.
