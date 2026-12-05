@@ -16,7 +16,7 @@ check the load. The measures are in [measures.md](measures.md), the pages in
 | `dim_county` | `data/gold_exports/summary/dim_county.csv` | Counties and PR operating regions, with denominators |
 | `dim_storm_type` | `data/gold_exports/summary/dim_storm_type.csv` | NOAA event types and storm groups |
 | `dim_utility` | `data/gold_exports/summary/dim_utility.csv` | EIA-861 utilities; Eversource / National Grid flag |
-| `fct_outage_events` | `data/gold_exports/release/fct_outage_events.parquet` | One row per outage event (the GitHub Release file) |
+| `fct_outage_events` | `data/gold_exports/release/fct_outage_events.parquet` | One row per outage event (rebuilt locally, not committed) |
 | `fct_state_reliability` | `data/gold_exports/summary/fct_state_reliability.csv` | State-year rates and ranks |
 | `fct_county_reliability` | `data/gold_exports/summary/fct_county_reliability.csv` | County-year rates, ranks, footnotes |
 | `fct_territory_reliability` | `data/gold_exports/summary/fct_territory_reliability.csv` | PR and VI per year, never ranked |
@@ -24,7 +24,7 @@ check the load. The measures are in [measures.md](measures.md), the pages in
 | `fct_county_coverage` | `data/gold_exports/summary/fct_county_coverage.csv` | Readings per county and year |
 | `fct_published_coverage` | `data/gold_exports/summary/fct_published_coverage.csv` | EAGLE-I published coverage, 2018-2022 |
 | `fct_data_quality_index` | `data/gold_exports/summary/fct_data_quality_index.csv` | EAGLE-I DQI per FEMA region, 2018-2022 |
-| `fct_restoration_predictions` | `data/gold_exports/release/fct_restoration_predictions.parquet` | Restoration forecast: one row per eligible event and model, 2024 validation and 2025 test, with the actual hours (D76; a GitHub Release file) |
+| `fct_restoration_predictions` | `data/gold_exports/release/fct_restoration_predictions.parquet` | Restoration forecast: one row per eligible event and model, 2024 validation and 2025 test, with the actual hours (D76; rebuilt locally, not committed) |
 | `fct_forecast_importance` | `data/gold_exports/summary/fct_forecast_importance.csv` | Permutation importance of the gradient boosting inputs on the 2025 test year |
 | `fct_forecast_coverage_by_family` | `data/gold_exports/summary/fct_forecast_coverage_by_family.csv` | p50 MAE and p90 coverage per storm family, model and split |
 
@@ -34,7 +34,7 @@ The row counts, column types and SHA-256 of every file are in
 ## Star schema
 
 Every relationship is many-to-one from the fact to the dimension, with a single filter direction
-(the dimension filters the fact). Facts never filter each other. Two dimensions snowflake:
+(the dimension filters the fact). Facts never filter each other. Two dimensions chain to another dimension:
 `dim_state` filters `dim_county`, and `dim_year` filters `dim_date`. The state and year of a
 county-grain or event-grain fact therefore come through `dim_county` and `dim_date`, which keeps
 every filter path unique.
@@ -169,11 +169,9 @@ Empty fields are NULL. Pass the "en-US" culture so decimals read with a point on
 
 ### fct_outage_events and fct_restoration_predictions (Parquet)
 
-The large tables are not in git. It is a GitHub Release asset (D70) and is also written locally to
-`data/gold_exports/release/` by `make export`.
+The large tables are not in git (D78). `make export` writes them to `data/gold_exports/release/`.
 
-1. Get Data > Parquet. Paste the local path or the release asset URL
-   `https://github.com/Deva9102/us-grid-outage-analytics/releases/download/data-2026-11-23/fct_outage_events.parquet`.
+1. Get Data > Parquet and paste the local path.
 2. The same in M:
 
 ```powerquery
@@ -184,9 +182,8 @@ in
 ```
 
 Parquet carries the types: text keys, whole numbers, decimals, `event_date` as a date, and the
-UTC timestamps as plain datetimes. `fct_restoration_predictions` loads the same way; its release URL
-uses the tag of the first draft release that includes it, since `data-2026-11-23` predates it. Only `overlap_hours`, a fixed decimal, may need setting to
-Decimal number. Check the file against the SHA-256 in `manifest.json` first:
+UTC timestamps as plain datetimes. `fct_restoration_predictions` loads the same way. Only `overlap_hours`, a
+fixed decimal, may need setting to Decimal number. Check the file against the SHA-256 in `manifest.json` first:
 `shasum -a 256 fct_outage_events.parquet`.
 
 ## Checks after loading

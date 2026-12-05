@@ -141,7 +141,7 @@ export:                         # scripts/export_gold.py: CSVs for Power BI (D49
 
 mart_export:                    # scripts/export_marts.py: the dbt marts for Power BI (D70)
   summary_folder: data/gold_exports/summary   # small tables as CSV, committed
-  release_folder: data/gold_exports/release   # large tables as Parquet, gitignored, GitHub Release
+  release_folder: data/gold_exports/release   # large tables as Parquet, rebuilt locally, gitignored (D78)
   max_summary_mb: 10              # a summary CSV larger than this stops the export
   release_repo: Deva9102/us-grid-outage-analytics
   summary_tables:                 # table: the key the rows are sorted on, so diffs stay small

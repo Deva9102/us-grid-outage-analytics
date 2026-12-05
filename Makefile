@@ -24,7 +24,7 @@ help:
 	@echo "make quality    run every quality check (ENGINE=databricks|duckdb, DUCKDB_FILE=path)"
 	@echo "make export     write the dbt marts for Power BI: summary CSVs (committed) and Parquet for the release"
 	@echo "make export-forecast  refresh only the forecast exports and their manifest entries (ENGINE=duckdb uses the full build)"
-	@echo "make release-draft  upload the Parquet exports to a draft GitHub Release (or print the manual steps)"
+	@echo "make release-draft  optional: upload the Parquet exports to a draft GitHub Release (none ships with v1.0.0, D78)"
 	@echo "make export-gold  write the Gold tables to data/gold_exports/ as CSV (not committed)"
 	@echo "make cli        install the pinned Databricks CLI into .tools/ (no global install)"
 	@echo "make job-render render the job SQL into build/databricks/ from config/pipeline.yml"
