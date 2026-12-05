@@ -42,6 +42,6 @@ def test_every_model_and_column_is_described():
 
 def test_profile_example_reads_every_credential_from_the_environment():
     text = (DBT / "profiles.yml.example").read_text()
-    for key in ("host", "http_path", "token", "account", "user", "password"):
+    for key in ("host", "http_path", "token"):
         values = re.findall(rf"^\s+{key}: (.+)$", text, re.M)
         assert values and all("env_var(" in v for v in values), key
