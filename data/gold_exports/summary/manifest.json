@@ -247,6 +247,39 @@
         "total_customers": "int64",
         "dqi": "double"
       }
+    },
+    "fct_forecast_importance": {
+      "file": "data/gold_exports/summary/fct_forecast_importance.csv",
+      "rows": 23,
+      "bytes": 2793,
+      "sha256": "867d70aa499eede676ca19ef2f128aad9c31b9524865a44bf74d0dfcbc48b341",
+      "columns": {
+        "feature": "string",
+        "importance_rank": "int64",
+        "model": "string",
+        "eval_split": "string",
+        "mae_p50_increase_hours": "double",
+        "mae_p50_increase_sd": "double",
+        "pinball_p90_increase_hours": "double",
+        "pinball_p90_increase_sd": "double"
+      }
+    },
+    "fct_forecast_coverage_by_family": {
+      "file": "data/gold_exports/summary/fct_forecast_coverage_by_family.csv",
+      "rows": 80,
+      "bytes": 10212,
+      "sha256": "df4837d3fe5278ea15789e51b499596fc7a13b40505bfee6abe70109d01d3a50",
+      "columns": {
+        "eval_split": "string",
+        "storm_family": "string",
+        "model": "string",
+        "events": "int64",
+        "mae_p50_hours": "double",
+        "median_abs_error_hours": "double",
+        "pinball_p50": "double",
+        "pinball_p90": "double",
+        "coverage_p90": "double"
+      }
     }
   },
   "release": {
@@ -292,6 +325,35 @@
         "most_severe_storm_type": "string",
         "candidate_storms": "int64"
       }
+    },
+    "fct_restoration_predictions": {
+      "file": "data/gold_exports/release/fct_restoration_predictions.parquet",
+      "rows": 454700,
+      "bytes": 16404494,
+      "sha256": "1ca4afafd3ff27f2ba0d0320ffbd6578e49665945ba66d8e3c48ce9b690fe8ad",
+      "columns": {
+        "prediction_key": "string",
+        "event_id": "string",
+        "model": "string",
+        "eval_split": "string",
+        "model_version": "string",
+        "fips_code": "string",
+        "state_abbr": "string",
+        "census_region": "string",
+        "event_year": "int32",
+        "event_date": "date32[day]",
+        "event_start": "timestamp[us]",
+        "prediction_time": "timestamp[us]",
+        "storm_type_at_start": "string",
+        "storm_family_at_start": "string",
+        "customers_out_at_prediction": "int64",
+        "p50_hours": "double",
+        "p90_hours": "double",
+        "actual_hours": "double",
+        "abs_error_hours": "double",
+        "within_p90": "bool"
+      }
     }
-  }
+  },
+  "forecast_engine": "duckdb"
 }
